@@ -302,6 +302,7 @@ async def _async_extract_and_store(
 
     # ── Step 3: Validate each opportunity ────────
     stored_count = 0
+    stored_ids: list[str] = []
 
     async with async_session_factory() as db:
         service = OpportunityService(db)
@@ -338,6 +339,7 @@ async def _async_extract_and_store(
             # ── Step 5: Store ────────────────────
             db_opp = await service.create_from_extraction(opp)
             stored_count += 1
+            stored_ids.append(str(db_opp.id))
 
             logger.info(
                 "opportunity_stored",
@@ -348,15 +350,23 @@ async def _async_extract_and_store(
                 confidence=opp.confidence_score,
             )
 
-            # ── Step 6: Queue embedding + KG ingestion ──
-            try:
-                from app.workers.embedding_worker import embed_opportunity
-
-                embed_opportunity.delay(str(db_opp.id))
-            except Exception as e:
-                logger.warning("embed_dispatch_failed", opp_id=str(db_opp.id), error=str(e))
-
         await db.commit()
+
+    # Dispatch only after the transaction is visible to workers. Keep graph indexing
+    # independent so missing embedding credentials cannot prevent Neo4j ingestion.
+    for opportunity_id in stored_ids:
+        try:
+            from app.workers.embedding_worker import embed_opportunity
+
+            embed_opportunity.delay(opportunity_id)
+        except Exception as e:
+            logger.warning("embed_dispatch_failed", opp_id=opportunity_id, error=str(e))
+        try:
+            from app.workers.graph_worker import index_opportunity_graph
+
+            index_opportunity_graph.delay(opportunity_id)
+        except Exception as e:
+            logger.warning("graph_dispatch_failed", opp_id=opportunity_id, error=str(e))
 
     return {
         "url": url,

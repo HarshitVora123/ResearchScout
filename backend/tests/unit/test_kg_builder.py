@@ -99,8 +99,8 @@ class TestKGBuilderAgent:
         mock_neo4j.upsert_country.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_ingest_handles_errors_gracefully(self):
-        """Test that Neo4j errors don't crash the agent."""
+    async def test_ingest_surfaces_errors_for_task_retry(self):
+        """Neo4j failures must reach Celery so the graph task can retry."""
         mock_neo4j = AsyncMock()
         mock_neo4j.upsert_opportunity.side_effect = Exception("Neo4j down")
 
@@ -114,6 +114,21 @@ class TestKGBuilderAgent:
             confidence_score=0.5,
         )
 
-        # Should not raise — errors are caught internally
-        result = await agent.ingest_opportunity("opp-err", opp)
-        assert result["opp_id"] == "opp-err"
+        with pytest.raises(Exception, match="Neo4j down"):
+            await agent.ingest_opportunity("opp-err", opp)
+
+    @pytest.mark.asyncio
+    async def test_ingest_preserves_inactive_state(self):
+        """Backfills must not turn expired opportunities back on in Neo4j."""
+        mock_neo4j = AsyncMock()
+        agent = KGBuilderAgent(neo4j_service=mock_neo4j)
+        opp = ExtractedOpportunity(
+            title="Research Position",
+            organization="SomeOrg",
+            application_link="https://example.com",
+            source_url="https://example.com",
+        )
+
+        await agent.ingest_opportunity("opp-inactive", opp, is_active=False)
+
+        assert mock_neo4j.upsert_opportunity.call_args.kwargs["is_active"] is False

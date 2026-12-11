@@ -63,6 +63,14 @@ PostgreSQL ← Dedup ← Validator ← NLP Enrichment ← LLM Extractor
 8. **Dedup** — Source URL + title+org deduplication
 9. **Storage** — PostgreSQL; vector and graph indexing run in Celery workers when configured
 
+### Knowledge graph
+
+Neo4j is a derived index of opportunities stored in PostgreSQL. Graph indexing runs as an
+independent Celery task after the PostgreSQL transaction commits, so it does not require an
+embedding provider. To backfill existing records, call the admin-only
+`POST /api/v1/pipeline/graph/rebuild` endpoint with a valid user session and `X-Admin-Token`;
+the worker scans records in bounded batches and retries individual Neo4j failures.
+
 Production Compose requires `SECRET_KEY`, `ADMIN_API_KEY`, `CORS_ORIGINS`, `POSTGRES_PASSWORD`, and `NEO4J_PASSWORD`. Set `CORS_ORIGINS` as a JSON array, for example `["https://app.example.com"]`, use unique production secrets, and configure the API credentials your deployment needs.
 
 ## API Endpoints

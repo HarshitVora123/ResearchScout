@@ -240,12 +240,17 @@ class DiscoveryPipeline:
 
         if stored_ids:
             from app.workers.embedding_worker import embed_opportunity
+            from app.workers.graph_worker import index_opportunity_graph
 
             for opportunity_id in stored_ids:
                 try:
                     embed_opportunity.delay(opportunity_id)
                 except Exception as e:
                     logger.warning("embed_dispatch_failed", opp_id=opportunity_id, error=str(e))
+                try:
+                    index_opportunity_graph.delay(opportunity_id)
+                except Exception as e:
+                    logger.warning("graph_dispatch_failed", opp_id=opportunity_id, error=str(e))
 
         return stored
 

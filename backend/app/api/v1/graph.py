@@ -18,6 +18,16 @@ async def graph_stats():
         await service.close()
 
 
+@router.get("/visualization")
+async def graph_visualization(limit: int = Query(default=100, ge=1, le=150)):
+    """Return an active, bounded graph slice for the browser visualization."""
+    service = Neo4jService()
+    try:
+        return await service.visualization_graph(limit=limit)
+    finally:
+        await service.close()
+
+
 @router.get("/related/{opportunity_id}")
 async def get_related_opportunities(
     opportunity_id: str,

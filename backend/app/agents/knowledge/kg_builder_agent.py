@@ -33,6 +33,7 @@ class KGBuilderAgent:
         self,
         opp_id: str,
         opp: ExtractedOpportunity,
+        is_active: bool = True,
     ) -> dict:
         """
         Ingest a single opportunity into the knowledge graph.
@@ -54,7 +55,7 @@ class KGBuilderAgent:
                 opp_id=opp_id,
                 title=opp.title,
                 opp_type=opp.opportunity_type or "Other",
-                is_active=True,
+                is_active=is_active,
                 confidence=opp.confidence_score,
             )
             entities_created += 1
@@ -130,6 +131,7 @@ class KGBuilderAgent:
                 opp_id=opp_id,
                 error=str(e),
             )
+            raise
 
         return {
             "opp_id": opp_id,

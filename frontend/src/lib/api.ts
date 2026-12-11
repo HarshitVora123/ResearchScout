@@ -385,6 +385,25 @@ export async function getGraphStats(): Promise<{ nodes: Record<string, number>; 
   return fetchApi('/api/v1/graph/stats');
 }
 
+export interface KnowledgeGraphNode {
+  id: string;
+  label: string;
+  type: string;
+}
+
+export interface KnowledgeGraphEdge {
+  source: string;
+  target: string;
+  type: string;
+}
+
+export async function getGraphVisualization(limit = 80): Promise<{
+  nodes: KnowledgeGraphNode[];
+  edges: KnowledgeGraphEdge[];
+}> {
+  return fetchApi(`/api/v1/graph/visualization?limit=${limit}`);
+}
+
 // ── Pipeline ────────────────────────────────────────
 
 export async function triggerDiscovery(

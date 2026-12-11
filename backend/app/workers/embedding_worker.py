@@ -1,12 +1,11 @@
 """
-Embedding worker — background tasks for vector embedding generation and KG ingestion.
+Embedding worker — background tasks for vector embedding generation.
 
 Replaces the Phase 1 stubs with a production pipeline that:
 1. Loads an opportunity from PostgreSQL
 2. Generates embeddings via OpenAI/Gemini
 3. Checks for semantic duplicates in Qdrant
 4. Upserts to Qdrant 'opportunities' collection
-5. Ingests into Neo4j knowledge graph
 """
 
 import asyncio
@@ -26,7 +25,7 @@ logger = structlog.get_logger(__name__)
 )
 def embed_opportunity(self, opportunity_id: str):
     """
-    Generate vector embeddings for an opportunity and upsert to Qdrant + Neo4j.
+    Generate vector embeddings for an opportunity and upsert to Qdrant.
 
     This is the final step in the pipeline, running asynchronously after
     the opportunity has been stored in PostgreSQL.
@@ -46,10 +45,8 @@ async def _async_embed_opportunity(opportunity_id: str) -> dict:
     from sqlalchemy import select
 
     from app.agents.intelligence.embedding_agent import EmbeddingAgent
-    from app.agents.knowledge.kg_builder_agent import KGBuilderAgent
     from app.core.database import async_session_factory
     from app.models.db.opportunity import Opportunity
-    from app.models.schemas.opportunity import ExtractedOpportunity
     from app.vector.qdrant_service import QdrantService
 
     # 1. Load opportunity from DB
@@ -102,38 +99,10 @@ async def _async_embed_opportunity(opportunity_id: str) -> dict:
 
     logger.info("opportunity_embedded", opp_id=opportunity_id, title=opp.title[:60])
 
-    # 5. Ingest into knowledge graph
-    kg_result = {"entities_created": 0, "relationships_created": 0}
-    try:
-        kg_builder = KGBuilderAgent()
-
-        # Build an ExtractedOpportunity-like object for the KG builder
-        extracted = ExtractedOpportunity(
-            title=opp.title,
-            organization=opp.organization,
-            opportunity_type=opp.opportunity_type,
-            application_link=opp.application_link or "",
-            source_url=opp.source_url or "",
-            country=opp.country,
-            research_areas=opp.research_areas or [],
-            required_skills=opp.required_skills or [],
-            programming_languages=opp.programming_languages or [],
-            professor=opp.professor,
-            professor_email=opp.professor_email,
-            confidence_score=opp.confidence_score,
-        )
-
-        kg_result = await kg_builder.ingest_opportunity(opportunity_id, extracted)
-        await kg_builder.close()
-    except Exception as e:
-        logger.warning("kg_ingest_skipped", opp_id=opportunity_id, error=str(e))
-
     return {
         "opp_id": opportunity_id,
         "status": "embedded",
         "vector_dims": len(embedding),
-        "kg_entities": kg_result.get("entities_created", 0),
-        "kg_relationships": kg_result.get("relationships_created", 0),
     }
 
 

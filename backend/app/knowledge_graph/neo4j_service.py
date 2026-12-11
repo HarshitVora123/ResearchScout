@@ -380,6 +380,46 @@ class Neo4jService:
 
             return {"nodes": node_counts, "relationships": rel_counts}
 
+    async def visualization_graph(self, limit: int = 100) -> dict:
+        """Return a bounded, JSON-safe slice of the active opportunity graph."""
+        driver = await self._get_driver()
+        async with driver.session() as session:
+            result = await session.run(
+                """
+                MATCH (o:Opportunity)
+                WHERE o.is_active = true
+                WITH o ORDER BY o.confidence DESC, o.title LIMIT $limit
+                OPTIONAL MATCH (o)-[r]-(n)
+                WHERE n IS NULL OR NOT n:Opportunity OR n.is_active = true
+                WITH
+                    collect(DISTINCT {
+                        id: 'Opportunity:' + o.id,
+                        label: o.title,
+                        type: 'Opportunity'
+                    }) AS opportunity_nodes,
+                    collect(DISTINCT CASE WHEN n IS NULL THEN null ELSE {
+                        id: labels(n)[0] + ':' + coalesce(n.id, n.name, n.title),
+                        label: coalesce(n.name, n.title, n.id),
+                        type: labels(n)[0]
+                    } END) AS related_nodes,
+                    collect(DISTINCT CASE WHEN r IS NULL THEN null ELSE {
+                        source: labels(startNode(r))[0] + ':' +
+                            coalesce(startNode(r).id, startNode(r).name, startNode(r).title),
+                        target: labels(endNode(r))[0] + ':' +
+                            coalesce(endNode(r).id, endNode(r).name, endNode(r).title),
+                        type: type(r)
+                    } END) AS relationships
+                RETURN opportunity_nodes +
+                    [node IN related_nodes WHERE node IS NOT NULL] AS nodes,
+                    [rel IN relationships WHERE rel IS NOT NULL] AS edges
+                """,
+                limit=limit,
+            )
+            record = await result.single()
+            if not record:
+                return {"nodes": [], "edges": []}
+            return {"nodes": record["nodes"], "edges": record["edges"]}
+
     async def close(self) -> None:
         """Close the driver if we own it."""
         if self._owns_driver and self._driver:

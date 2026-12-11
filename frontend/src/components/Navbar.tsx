@@ -21,6 +21,9 @@ export default function Navbar() {
           <Link href="/opportunities" className={isActive('/opportunities')}>
             Opportunities
           </Link>
+          <Link href="/graph" className={isActive('/graph')}>
+            Knowledge graph
+          </Link>
 
           {!isLoading && (
             <>

@@ -71,4 +71,5 @@ celery_app.conf.imports = (
     "app.workers.embedding_worker",
     "app.workers.notification_worker",
     "app.workers.discovery_worker",
+    "app.workers.graph_worker",
 )

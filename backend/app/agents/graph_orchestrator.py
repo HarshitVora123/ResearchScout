@@ -3,7 +3,6 @@ LangGraph Multi-Agent Orchestrator — StateGraph workflow for discovery,
 extraction, validation, deduplication, and notification.
 """
 
-from contextlib import suppress
 from typing import Any, TypedDict
 
 import structlog
@@ -185,9 +184,9 @@ async def store_node(state: DiscoveryState) -> dict[str, Any]:
     valid_dicts = state.get("validated_opportunities", [])
     from app.core.database import async_session_factory
     from app.services.opportunity_service import OpportunityService
-    from app.workers.embedding_worker import embed_opportunity
 
     stored = 0
+    stored_ids: list[str] = []
     async with async_session_factory() as db:
         service = OpportunityService(db)
 
@@ -201,12 +200,23 @@ async def store_node(state: DiscoveryState) -> dict[str, Any]:
 
             db_opp = await service.create_from_extraction(opp)
             stored += 1
-
-            # Dispatch embedding + KG worker
-            with suppress(Exception):
-                embed_opportunity.delay(str(db_opp.id))
+            stored_ids.append(str(db_opp.id))
 
         await db.commit()
+
+    if stored_ids:
+        from app.workers.embedding_worker import embed_opportunity
+        from app.workers.graph_worker import index_opportunity_graph
+
+        for opportunity_id in stored_ids:
+            try:
+                embed_opportunity.delay(opportunity_id)
+            except Exception as exc:
+                logger.warning("embed_dispatch_failed", opp_id=opportunity_id, error=str(exc))
+            try:
+                index_opportunity_graph.delay(opportunity_id)
+            except Exception as exc:
+                logger.warning("graph_dispatch_failed", opp_id=opportunity_id, error=str(exc))
 
     logger.info("graph_node_store", stored=stored)
     return {"stored_count": stored, "status": "pipeline_completed"}

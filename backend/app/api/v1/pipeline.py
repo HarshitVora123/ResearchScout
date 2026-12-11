@@ -52,6 +52,12 @@ class DiscoverySummary(BaseModel):
     elapsed_seconds: float
 
 
+class GraphRebuildRequest(BaseModel):
+    """Controls the size of each graph backfill task."""
+
+    batch_size: int = Field(default=100, ge=1, le=250)
+
+
 class CrawlSourceCreate(BaseModel):
     """Request to add a new crawl source."""
 
@@ -257,3 +263,20 @@ async def trigger_scheduled_crawl(user: AdminUser):
 
     crawl_scheduled_sources.delay()
     return MessageResponse(message="Scheduled crawl triggered")
+
+
+@router.post(
+    "/graph/rebuild",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Backfill opportunities into Neo4j",
+)
+async def rebuild_graph_index(request: GraphRebuildRequest, user: AdminUser):
+    """Rebuild the derived graph index from PostgreSQL in bounded Celery batches."""
+    from app.workers.graph_worker import rebuild_opportunity_graph
+
+    task = rebuild_opportunity_graph.delay(batch_size=request.batch_size)
+    return {
+        "message": "Neo4j graph backfill queued",
+        "task_id": task.id,
+        "batch_size": request.batch_size,
+    }
